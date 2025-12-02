@@ -3,7 +3,7 @@ MCP API endpoints for processing requests.
 """
 import uuid
 import logging
-from fastapi import APIRouter, Request, Depends, HTTPException, status
+from fastapi import APIRouter, Request, Depends, status
 from fastapi.responses import JSONResponse
 
 from app.schemas.mcp import (
@@ -22,13 +22,10 @@ router = APIRouter()
 
 def get_request_id(request: Request) -> str:
     """
-    Extract or generate request ID from the request.
-    Uses X-Request-Id header if present, otherwise generates a new UUID.
+    Get request ID from request state (set by middleware).
+    Falls back to generating a new UUID if not set.
     """
-    request_id = request.headers.get("X-Request-Id")
-    if not request_id:
-        request_id = str(uuid.uuid4())
-    return request_id
+    return getattr(request.state, "request_id", str(uuid.uuid4()))
 
 
 @router.get(
