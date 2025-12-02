@@ -167,6 +167,87 @@ The application will be available at:
 - `PUT /api/v1/order-items/{order_item_id}` - Update an order item
 - `DELETE /api/v1/order-items/{order_item_id}` - Delete an order item
 
+### MCP (Message/Model/Processing)
+- `GET /api/v1/mcp/health` - Health check endpoint, returns `{"status": "ok"}`
+- `POST /api/v1/mcp/process` - Process a batch of items and return structured results
+
+## MCP Server API
+
+The MCP (Message/Model/Processing) server exposes functionality for batch processing of items with request tracing support.
+
+### Features
+
+- **Batch Processing**: Process multiple items in a single request
+- **Request Tracing**: Supports `X-Request-Id` header for request correlation
+- **Pluggable Storage**: Uses an in-memory repository by default (can be swapped for persistent storage)
+- **Structured Responses**: Returns detailed processing results for each item
+
+### Usage Examples
+
+#### Health Check
+
+```bash
+curl -s http://localhost:8000/api/v1/mcp/health | jq
+```
+
+Response:
+```json
+{
+  "status": "ok"
+}
+```
+
+#### Process Items
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/mcp/process \
+  -H "Content-Type: application/json" \
+  -d '{"payload":{"items":[{"id":"1"},{"id":"2","fail":true}]}}' | jq
+```
+
+Response:
+```json
+{
+  "request_id": "abc-123",
+  "processed_count": 2,
+  "success_count": 1,
+  "failure_count": 1,
+  "results": [
+    {"id": "1", "status": "success", "message": "Processed successfully"},
+    {"id": "2", "status": "failed", "message": "Processing failed as requested"}
+  ]
+}
+```
+
+#### With Custom Request ID
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/mcp/process \
+  -H "Content-Type: application/json" \
+  -H "X-Request-Id: my-custom-request-123" \
+  -d '{"payload":{"items":[{"id":"item-1","data":{"key":"value"}}]}}' | jq
+```
+
+## Docker
+
+### Build and Run
+
+```bash
+# Build Docker image
+docker build -t mcp-fastapi:latest .
+
+# Run Docker container
+docker run --rm -p 8000:8000 mcp-fastapi:latest
+```
+
+## Testing
+
+Run tests using pytest:
+
+```bash
+pytest tests/ -v
+```
+
 ## Database Schema
 
 The project includes the following tables:

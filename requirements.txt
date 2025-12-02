@@ -5,3 +5,6 @@ pymysql
 python-dotenv
 pydantic
 pydantic-settings
+pytest
+httpx
+pytest-asyncio
