@@ -9,11 +9,15 @@ from app.middleware import RequestIdMiddleware
 from app.exceptions.mcp_exceptions import MCPBaseException, MCPValidationError
 from app.schemas.mcp import MCPErrorResponse
 
-# Create database tables
-customer.Base.metadata.create_all(bind=engine)
-product.Base.metadata.create_all(bind=engine)
-order.Base.metadata.create_all(bind=engine)
-order_item.Base.metadata.create_all(bind=engine)
+# Try to create database tables at startup. If DB is unavailable, skip creation
+try:
+    customer.Base.metadata.create_all(bind=engine)
+    product.Base.metadata.create_all(bind=engine)
+    order.Base.metadata.create_all(bind=engine)
+    order_item.Base.metadata.create_all(bind=engine)
+except Exception as e:
+    import logging
+    logging.warning("Skipping DB table creation at startup: %s", e)
 
 app = FastAPI(
     title=settings.APP_NAME,

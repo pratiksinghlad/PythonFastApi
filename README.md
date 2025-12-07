@@ -123,16 +123,155 @@ CREATE DATABASE fastapi_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ## Running the Application
 
-Start the FastAPI development server:
+### Quick Start (Without Database)
 
+The application can run without a MySQL database. The MCP endpoints will work even without a database connection.
+
+1. Activate your virtual environment:
 ```bash
-uvicorn app.main:app --reload
+# Windows
+venv\Scripts\activate
+
+# Linux/Mac
+source venv/bin/activate
+```
+
+2. Start the FastAPI development server:
+```bash
+# Without auto-reload
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# With auto-reload (for development)
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 The application will be available at:
-- API: http://localhost:8000
-- Interactive API docs (Swagger UI): http://localhost:8000/docs
-- Alternative API docs (ReDoc): http://localhost:8000/redoc
+- API: http://127.0.0.1:8000
+- Interactive API docs (Swagger UI): http://127.0.0.1:8000/docs
+- Alternative API docs (ReDoc): http://127.0.0.1:8000/redoc
+- Root endpoint: http://127.0.0.1:8000/
+
+### With MySQL Database
+
+If you want to use the full CRUD endpoints for Customers, Products, Orders, and Order Items, you'll need a running MySQL server:
+
+1. Ensure MySQL is running and create the database:
+```sql
+CREATE DATABASE fastapi_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+2. Update your `.env` file with your MySQL credentials:
+```
+DATABASE_URL=mysql+pymysql://your_user:your_password@localhost:3306/fastapi_db
+DATABASE_HOST=localhost
+DATABASE_PORT=3306
+DATABASE_USER=your_user
+DATABASE_PASSWORD=your_password
+DATABASE_NAME=fastapi_db
+```
+
+3. Start the server as shown above
+
+## Testing the API
+
+### Test Using Python (Recommended)
+
+Create a test script `test_api.py`:
+
+```python
+import urllib.request
+import json
+
+# Test health endpoint
+try:
+    with urllib.request.urlopen('http://127.0.0.1:8000/api/v1/mcp/health') as response:
+        data = json.loads(response.read())
+        print("✓ Health endpoint status:", response.status)
+        print("✓ Health response:", data)
+except Exception as e:
+    print(f"✗ Error testing health endpoint: {e}")
+
+# Test process endpoint
+process_payload = {
+    "payload": {
+        "items": [
+            {"id": "1"},
+            {"id": "2", "fail": True}
+        ]
+    }
+}
+
+try:
+    req = urllib.request.Request(
+        'http://127.0.0.1:8000/api/v1/mcp/process',
+        data=json.dumps(process_payload).encode('utf-8'),
+        headers={'Content-Type': 'application/json'},
+        method='POST'
+    )
+    with urllib.request.urlopen(req) as response:
+        data = json.loads(response.read())
+        print("\n✓ Process endpoint status:", response.status)
+        print("✓ Process response:")
+        print(json.dumps(data, indent=2))
+except Exception as e:
+    print(f"✗ Error testing process endpoint: {e}")
+```
+
+Run the test:
+```bash
+python test_api.py
+```
+
+Expected output:
+```
+✓ Health endpoint status: 200
+✓ Health response: {'status': 'ok'}
+
+✓ Process endpoint status: 200
+✓ Process response:
+{
+  "request_id": "...",
+  "processed_count": 2,
+  "success_count": 1,
+  "failure_count": 1,
+  "results": [
+    {
+      "id": "1",
+      "status": "success",
+      "message": "Processed successfully",
+      "original_data": null
+    },
+    {
+      "id": "2",
+      "status": "failed",
+      "message": "Processing failed as requested",
+      "original_data": null
+    }
+  ]
+}
+```
+
+### Test Using cURL
+
+```bash
+# Health check
+curl -s http://127.0.0.1:8000/api/v1/mcp/health | jq .
+
+# Process items
+curl -s -X POST http://127.0.0.1:8000/api/v1/mcp/process \
+  -H "Content-Type: application/json" \
+  -d '{"payload":{"items":[{"id":"1"},{"id":"2","fail":true}]}}' | jq .
+
+# With custom request ID header
+curl -s -X POST http://127.0.0.1:8000/api/v1/mcp/process \
+  -H "Content-Type: application/json" \
+  -H "X-Request-Id: my-request-123" \
+  -d '{"payload":{"items":[{"id":"item-1","data":{"key":"value"}}]}}' | jq .
+```
+
+### Test Using Swagger UI
+
+Open http://127.0.0.1:8000/docs in your web browser to access the interactive Swagger UI where you can test all endpoints directly.
 
 ## API Endpoints
 
@@ -258,6 +397,124 @@ The project includes the following tables:
 - **OrderItems**: Items in each order (Id, ProductName, Price, OrderId)
 
 All tables include `CreatedAt` and `UpdatedAt` timestamp fields for audit purposes.
+
+## MCP Server Integration
+
+This project includes an **MCP stdio bridge** (`mcp_server.py`) that enables integration with Claude Desktop. The bridge automatically starts the FastAPI HTTP server and translates between the MCP stdio protocol and HTTP REST endpoints.
+
+### Quick Integration with Claude Desktop
+
+**Update Claude Desktop config:**
+
+Add to your Claude Desktop configuration file:
+
+**Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
+
+**macOS/Linux**: `~/.config/Claude/claude_desktop_config.json`
+
+```json
+{
+  "mcpServers": {
+    "fastapi-mcp-server": {
+      "command": "D:\\Code\\Github\\PtyhonFastApi\\PythonFastApi\\venv\\Scripts\\python.exe",
+      "args": ["D:\\Code\\Github\\PtyhonFastApi\\PythonFastApi\\mcp_server.py"],
+      "cwd": "D:\\Code\\Github\\PtyhonFastApi\\PythonFastApi"
+    }
+  }
+}
+```
+
+**Important**: Update the `command`, `args`, and `cwd` paths to match your actual installation directory.
+
+**Restart Claude Desktop** - The MCP server will start automatically and provide two tools:
+- `mcp_health_check` - Check service health
+- `mcp_process_items` - Process batch of items with tracing
+
+### How It Works
+
+1. Claude Desktop launches `mcp_server.py` as a subprocess
+2. The bridge script starts the FastAPI HTTP server (uvicorn)
+3. MCP requests from Claude are translated to HTTP requests
+4. HTTP responses are converted back to MCP responses
+5. When Claude Desktop closes, both servers shut down automatically
+
+### Manual Testing (Without Claude Desktop)
+
+You can also start the FastAPI server manually for direct HTTP access:
+
+```bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Then access endpoints directly:
+- Health: <http://127.0.0.1:8000/api/v1/mcp/health>
+- Process: <http://127.0.0.1:8000/api/v1/mcp/process>
+
+### Available MCP Endpoints
+
+#### Health Check
+```
+GET /api/v1/mcp/health
+```
+Returns `{"status": "ok"}` when the service is running.
+
+#### Process Items
+```
+POST /api/v1/mcp/process
+```
+Process a batch of items with request tracing.
+
+**Example Request:**
+```json
+{
+  "payload": {
+    "items": [
+      {"id": "item1"},
+      {"id": "item2", "fail": true},
+      {"id": "item3", "data": {"key": "value"}}
+    ]
+  }
+}
+```
+
+**Example Response:**
+```json
+{
+  "request_id": "uuid-string",
+  "processed_count": 3,
+  "success_count": 2,
+  "failure_count": 1,
+  "results": [
+    {
+      "id": "item1",
+      "status": "success",
+      "message": "Processed successfully",
+      "original_data": null
+    },
+    {
+      "id": "item2",
+      "status": "failed",
+      "message": "Processing failed as requested",
+      "original_data": null
+    },
+    {
+      "id": "item3",
+      "status": "success",
+      "message": "Processed successfully",
+      "original_data": {"key": "value"}
+    }
+  ]
+}
+```
+
+### Comprehensive Integration Guide
+
+See **[MCP_INTEGRATION_GUIDE.md](MCP_INTEGRATION_GUIDE.md)** for:
+- Detailed setup instructions
+- Troubleshooting common issues
+- Using with different tools and clients
+- Production deployment options
+- Architecture overview
 
 ## Development
 
