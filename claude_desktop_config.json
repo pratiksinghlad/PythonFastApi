@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "weather": {
+      "command": "node",
+      "args": ["D:\\Code\\Github\\Node\\weather_ts\\build\\index.js"]
+    },
+    "fastapi-mcp-server": {
+      "command": "D:\\Code\\Github\\PtyhonFastApi\\PythonFastApi\\venv\\Scripts\\python.exe",
+      "args": ["D:\\Code\\Github\\PtyhonFastApi\\PythonFastApi\\mcp_server.py"],
+      "cwd": "D:\\Code\\Github\\PtyhonFastApi\\PythonFastApi"
+    }
+  }
+}
